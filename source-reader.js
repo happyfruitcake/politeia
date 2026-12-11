@@ -3,7 +3,38 @@ function renderSourceReader(root,quiz,read,save){
  const authorGroups=[["Аристотель",[0]],["Аврелий Августин",[1]],["Фома Аквинский",[2]],["Томас Гоббс",[3]],["Джон Локк",[4]],["Дэвид Юм",[5]],["Жан-Жак Руссо",[6]],["Иммануил Кант",[10]],["Карл Маркс",[11]],["Макс Вебер",[7]],["Ханна Арендт",[12]],["Жак Маритен",[9,13]],["ООН",[8]],["Платон",[14,15,16]]];
  const $=(tag,text,cls)=>{let e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
  const link=(href,label)=>{let a=$('a',label);a.href=href;if(/^https?:/.test(href)){a.target='_blank';a.rel='noopener noreferrer'}return a};
- const addCollapseButton=(d,summary,body)=>{const b=$('button','↑ Свернуть','collapse-reading');b.type='button';b.setAttribute('aria-label','Свернуть раздел: '+summary.textContent);b.onclick=()=>{d.open=false;summary.focus({preventScroll:true});summary.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};body.append(b)};
+ const closeReading=(d,summary)=>{d.open=false;summary.focus({preventScroll:true});summary.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});refreshFloatingCollapse()};
+ const addCollapseButton=(d,summary,body)=>{const b=$('button','↑ Свернуть','collapse-reading');b.type='button';b.setAttribute('aria-label','Свернуть раздел: '+summary.textContent);b.onclick=()=>closeReading(d,summary);body.append(b)};
+ const floatingCollapse=$('button','↑ Свернуть','floating-collapse');
+ floatingCollapse.type='button';floatingCollapse.hidden=true;
+ floatingCollapse.style.cssText='position:fixed;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:25;font-size:13px;line-height:1.3;padding:8px 11px;border-radius:7px;box-shadow:0 2px 9px #173c3929;white-space:nowrap;opacity:.95';
+ let activeReading=null,collapseFrame=0;
+ function refreshFloatingCollapse(){
+  activeReading=null;
+  if(!root.hidden&&root.getClientRects().length){
+   const targetY=window.innerHeight*.5;
+   let best=Infinity;
+   for(const d of root.querySelectorAll('details.reading-card[open]')){
+    if(d.classList.contains('assessment')||!d.querySelector('.excerpt-languages'))continue;
+    const rect=d.getBoundingClientRect();
+    const header=d.querySelector('summary').getBoundingClientRect();
+    if(rect.bottom<=0||header.bottom>=window.innerHeight)continue;
+    const distance=targetY<header.bottom?header.bottom-targetY:targetY>rect.bottom?targetY-rect.bottom:0;
+    if(distance<best){best=distance;activeReading=d}
+   }
+  }
+  floatingCollapse.hidden=!activeReading;
+  if(activeReading)floatingCollapse.setAttribute('aria-label','Свернуть отрывок: '+activeReading.querySelector('summary').textContent);
+ }
+ function scheduleFloatingCollapse(){if(collapseFrame)return;collapseFrame=requestAnimationFrame(()=>{collapseFrame=0;refreshFloatingCollapse()})}
+ floatingCollapse.onclick=()=>{if(activeReading&&activeReading.open)closeReading(activeReading,activeReading.querySelector('summary'))};
+ window.addEventListener('scroll',scheduleFloatingCollapse,{passive:true});
+ window.addEventListener('resize',scheduleFloatingCollapse,{passive:true});
+ window.addEventListener('hashchange',scheduleFloatingCollapse);
+ root.addEventListener('toggle',scheduleFloatingCollapse,true);
+ const visibilityObserver=new MutationObserver(scheduleFloatingCollapse);
+ visibilityObserver.observe(root,{attributes:true,attributeFilter:['hidden']});
+
  const collapse=(title,desc,build)=>{let d=$('details',null,'reading-card'),s=$('summary');s.append($('span',title,'reading-title'),$('small',desc,'reading-meta'));d.append(s);let body=$('div',null,'reading-body');d.append(body);let filled=false;d.addEventListener('toggle',()=>{if(d.open&&!filled){filled=true;build(body);addCollapseButton(d,s,body)}});return d};
 
  const ws=(lang,page)=>'https://'+lang+'.wikisource.org/wiki/'+encodeURIComponent(page.replace(/ /g,'_'));
@@ -110,6 +141,8 @@ function renderSourceReader(root,quiz,read,save){
  if(f.summary)a.append(collapse('Ориентиры к чтению','Редакторская аннотация (не авторский текст)',body=>body.append($('p',f.summary))));
  let td=$('details',null,'reading-card assessment'),ts=$('summary','Тест по произведению');td.append(ts);quiz(td,'source'+i,'Проверка понимания',s.q);const closeTest=$('div',null,'reading-body');addCollapseButton(td,ts,closeTest);td.append(closeTest);a.append(td);
  a.append(collapse('Реконструкция аргументации','Письменное аналитическое задание',body=>{body.append($('p',analysisQuestions[i]));let ta=$('textarea');ta.placeholder='Ваш ответ';ta.setAttribute('aria-label','Аналитическое задание: '+s.title);ta.value=read('sourceEssay:'+i,'');ta.oninput=()=>save('sourceEssay:'+i,ta.value);body.append(ta)}));pane.append(a)
- })}
+ });scheduleFloatingCollapse()}
+ root.append(floatingCollapse);
  choose(chosen);
+ scheduleFloatingCollapse();
 }
