@@ -48,10 +48,17 @@ function renderSourceReader(root,quiz,read,save){
   if(i===2&&ref.includes('96'))versions.original={note:'Латинский текст, Corpus Thomisticum',url:'https://www.corpusthomisticum.org/sth2093.html',lang:'la'};
   if(i===0&&versions.original&&!versions.original.text&&ref.includes('Книга I,'))versions.original.url=ws('el','Πολιτικά/Α');
   if(x.englishText)versions.en={text:x.englishText,note:x.englishEdition,lang:'en',url:x.englishUrl};
-  if(x.russianText)versions.ru={text:x.russianText,note:x.russianEdition||'Учебный перевод',lang:'ru',url:ru?ws('ru',ru[0]):undefined};
+  if(x.russianText)versions.ru={text:x.russianText,note:x.russianEdition||'Учебный перевод',lang:'ru',url:x.russianUrl||undefined};
   if(!versions.ru&&ru)versions.ru={note:ru[1],url:ws('ru',ru[0]),lang:'ru'};
-  if(i===1){const book=ref.includes('IV')?4:19;const m=ref.match(/глава\s+(\d+)/);const page=ru[0]+'/'+book;versions.ru={...versions.ru,url:ws('ru',page)};if(m&&!versions.ru.text){const n=roman(Number(m[1]));versions.ru.load=()=>wikiSection('ru',page,new RegExp('^Глава\\s+'+n+'[.\\s]*$','i'));}}
-  if(i===6){const m=ref.match(/Книга\s+(\d+),\s*глава\s+(\d+)/);if(m){const book=Number(m[1]),chapter=Number(m[2]),n=roman(chapter);versions.ru={note:ru[1],url:ws('ru',ru[0]),lang:'ru',fallback:versions.ru?.text,fallbackNote:versions.ru?.note,load:()=>wikiSection('ru',ru[0],new RegExp('^ГЛАВА\\s+'+n+'[.\\s]*$','i'),book-1)};versions.en={note:'Английский перевод Г. Д. Г. Коула, 1913 — внешнее издание',url:ws('en','The Social Contract (tr. Cole)/Book '+book),lang:'en'};}}
+  if(i===1&&!x.russianText){const book=ref.includes('IV')?4:19;const m=ref.match(/глава\s+(\d+)/);const page=ru[0]+'/'+book;versions.ru={...versions.ru,url:ws('ru',page)};if(m&&!versions.ru.text){const n=roman(Number(m[1]));versions.ru.load=()=>wikiSection('ru',page,new RegExp('^Глава\\s+'+n+'[.\\s]*$','i'));}}
+  if(i===6){const m=ref.match(/Книга\s+(\d+),\s*глава\s+(\d+)/);if(m){const book=Number(m[1]),chapter=Number(m[2]),n=roman(chapter);if(!x.russianText)versions.ru={note:ru[1],url:ws('ru',ru[0]),lang:'ru',load:()=>wikiSection('ru',ru[0],new RegExp('^ГЛАВА\\s+'+n+'[.\\s]*$','i'),book-1)};versions.en={note:'Английский перевод Г. Д. Г. Коула, 1913 — внешнее издание',url:ws('en','The Social Contract (tr. Cole)/Book '+book),lang:'en'};}}
+  if(i===14&&!x.russianText&&ref.includes('полностью')){
+   const m=ref.match(/^Книга (VI|VII|VIII)\b/);
+   if(m){const book={VI:'шестая',VII:'седьмая',VIII:'восьмая'}[m[1]],page='Политика или государство. Книга '+book+' (Платон; Карпов)';
+    versions.ru={note:'В. Н. Карпов, 1863. Полная книга '+m[1]+'. Викитека; общественное достояние.',url:ws('ru',page),lang:'ru',load:()=>wikiSection('ru',page,null)};
+   }
+  }
+  if(x.russianText&&!x.russianUrl){const g=x.edition?.match(/Gutenberg\s*#(\d+)/i);if(g)versions.ru.url='https://www.gutenberg.org/ebooks/'+g[1];}
   if(external.url){const k=external.lang==='англ.'?'en':'original';versions[k]={...versions[k],url:external.url,note:versions[k]?.note||'Внешнее издание ('+external.lang+')'};if(englishOriginal.has(i)&&k==='en')versions.original=versions.en;}
   if(external.ruUrl&&!versions.ru)versions.ru={url:external.ruUrl,note:'Внешнее русское издание; права на перепубликацию не подтверждены',lang:'ru'};
   if(!versions.ru&&bib?.[1])versions.ru={url:bib[1],note:'Русское издание: '+bib[0]+'; права на перепубликацию не подтверждены',lang:'ru'};
