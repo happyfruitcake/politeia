@@ -3,7 +3,8 @@ function renderSourceReader(root,quiz,read,save){
  const authorGroups=[["Аристотель",[0]],["Аврелий Августин",[1]],["Фома Аквинский",[2]],["Томас Гоббс",[3]],["Джон Локк",[4]],["Дэвид Юм",[5]],["Жан-Жак Руссо",[6]],["Иммануил Кант",[10]],["Карл Маркс",[11]],["Макс Вебер",[7]],["Ханна Арендт",[12]],["Жак Маритен",[9,13]],["ООН",[8]],["Платон",[14,15,16]]];
  const $=(tag,text,cls)=>{let e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
  const link=(href,label)=>{let a=$('a',label);a.href=href;if(/^https?:/.test(href)){a.target='_blank';a.rel='noopener noreferrer'}return a};
- const collapse=(title,desc,build)=>{let d=$('details',null,'reading-card'),s=$('summary');s.append($('span',title,'reading-title'),$('small',desc,'reading-meta'));d.append(s);let body=$('div',null,'reading-body');d.append(body);let filled=false;d.addEventListener('toggle',()=>{if(d.open&&!filled){filled=true;build(body)}});return d};
+ const addCollapseButton=(d,summary,body)=>{const b=$('button','↑ Свернуть','collapse-reading');b.type='button';b.setAttribute('aria-label','Свернуть раздел: '+summary.textContent);b.onclick=()=>{d.open=false;summary.focus({preventScroll:true});summary.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};body.append(b)};
+ const collapse=(title,desc,build)=>{let d=$('details',null,'reading-card'),s=$('summary');s.append($('span',title,'reading-title'),$('small',desc,'reading-meta'));d.append(s);let body=$('div',null,'reading-body');d.append(body);let filled=false;d.addEventListener('toggle',()=>{if(d.open&&!filled){filled=true;build(body);addCollapseButton(d,s,body)}});return d};
 
  const ws=(lang,page)=>'https://'+lang+'.wikisource.org/wiki/'+encodeURIComponent(page.replace(/ /g,'_'));
  const ruWiki={
@@ -107,7 +108,7 @@ function renderSourceReader(root,quiz,read,save){
  if(externalReadings[i]){a.append($('h5','Чтение по внешнему изданию','reading-section-title'));externalReadings[i].forEach(([title,ref,url,lang,ruUrl,ruLang])=>a.append(collapse(title,ref+' · внешний источник',body=>languageReader(body,i,{ref},{url,lang,ruUrl,ruLang}))))}
  if(f.paras?.length){a.append($('h5','Краткие фрагменты','reading-section-title'));f.paras.forEach((p,k)=>a.append(collapse(sections[i]?.[k]||('Фрагмент '+(k+1)), 'Учебный перевод / цитата',body=>languageReader(body,i,{ref:f.ref,russianText:p,russianEdition:f.note||'Учебный перевод / цитата'}))))}
  if(f.summary)a.append(collapse('Ориентиры к чтению','Редакторская аннотация (не авторский текст)',body=>body.append($('p',f.summary))));
- let td=$('details',null,'reading-card assessment'),ts=$('summary','Тест по произведению');td.append(ts);quiz(td,'source'+i,'Проверка понимания',s.q);a.append(td);
+ let td=$('details',null,'reading-card assessment'),ts=$('summary','Тест по произведению');td.append(ts);quiz(td,'source'+i,'Проверка понимания',s.q);const closeTest=$('div',null,'reading-body');addCollapseButton(td,ts,closeTest);td.append(closeTest);a.append(td);
  a.append(collapse('Реконструкция аргументации','Письменное аналитическое задание',body=>{body.append($('p',analysisQuestions[i]));let ta=$('textarea');ta.placeholder='Ваш ответ';ta.setAttribute('aria-label','Аналитическое задание: '+s.title);ta.value=read('sourceEssay:'+i,'');ta.oninput=()=>save('sourceEssay:'+i,ta.value);body.append(ta)}));pane.append(a)
  })}
  choose(chosen);
