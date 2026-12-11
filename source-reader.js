@@ -4,6 +4,63 @@ function renderSourceReader(root,quiz,read,save){
  const $=(tag,text,cls)=>{let e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
  const link=(href,label)=>{let a=$('a',label);a.href=href;if(/^https?:/.test(href)){a.target='_blank';a.rel='noopener noreferrer'}return a};
  const collapse=(title,desc,build)=>{let d=$('details',null,'reading-card'),s=$('summary');s.append($('span',title,'reading-title'),$('small',desc,'reading-meta'));d.append(s);let body=$('div',null,'reading-body');d.append(body);let filled=false;d.addEventListener('toggle',()=>{if(d.open&&!filled){filled=true;build(body)}});return d};
+
+ const ws=(lang,page)=>'https://'+lang+'.wikisource.org/wiki/'+encodeURIComponent(page.replace(/ /g,'_'));
+ const ruWiki={
+  0:['Политика (Аристотель)','С. А. Жебелёв, Викитека; общественное достояние'],
+  1:['О граде Божьем (Августин)','Исторический русский перевод, Викитека'],
+  6:['Общественный договор или Принципы государственного права (Руссо; Нестерова)','Перевод Нестеровой, 1906; Викитека, общественное достояние'],
+  14:['Политика или государство (Платон; Карпов)','В. Н. Карпов, 1863; Викитека'],
+  15:['Политик (Платон; Карпов)','В. Н. Карпов; Викитека'],
+  16:['Платоновы разговоры о законах (Платон; Оболенский)/содержание','Перевод Оболенского; Викитека']
+ };
+ const originals={
+  0:['grc','Древнегреческий текст','https://aristotle.johnhboyer.com/Pol/'],
+  1:['la','Латинский текст','https://la.wikisource.org/wiki/De_civitate_Dei/Liber_XIX'],
+  2:['la','Латинский текст, Corpus Thomisticum','https://www.corpusthomisticum.org/sth2090.html'],
+  7:['de','Немецкий оригинал','https://de.wikisource.org/wiki/Politik_als_Beruf'],
+  10:['de','Немецкий оригинал, Akademie-Ausgabe','https://korpora.org/kant/aa06/230.html'],
+  14:['grc','Греческий текст, издание Бёрнета','https://www.ancientlanguagesproject.org/ancient-greek/texts/republic'],
+  15:['grc','Греческий текст, издание Бёрнета','https://moderntranslationproject.com/plato/statesman/greek/text/'],
+  16:['grc','Греческий текст','https://reader.humanitext.ai/en/library/tlg0059.tlg034.humanitext-grc2']
+ };
+ const englishOriginal=new Set([3,4,5,8,9,12]);
+ const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX','XXI','XXII','XXIII','XXIV','XXV'][n];
+ const textBlock=(value,lang)=>{let t=$('div',null,'primary-text');t.lang=lang;value.split(/\n\s*\n/).forEach(p=>{if(p.trim())t.append($('p',p.replace(/\s*\n\s*/g,' ').trim()))});return t};
+ const addSource=(box,url,label)=>{if(url){let p=$('p',null,'edition-note');p.append(link(url,label));box.append(p)}};
+ const apiCache=new Map();
+ async function wikiSection(lang,page,heading,occurrence=0){
+  const base='https://'+lang+'.wikisource.org/w/api.php';
+  const get=async params=>{const url=base+'?'+new URLSearchParams({action:'parse',page,format:'json',formatversion:'2',origin:'*',...params});if(!apiCache.has(url)){apiCache.set(url,fetch(url).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).catch(e=>{apiCache.delete(url);throw e}))}const d=await apiCache.get(url);if(!d.parse)throw Error('Нет раздела');return d.parse};
+  const index=(await get({prop:'sections'})).sections.filter(v=>heading.test(v.line.trim()))[occurrence]?.index;if(index===undefined)throw Error('Глава не найдена');
+  const raw=(await get({prop:'text',section:index})).text,doc=new DOMParser().parseFromString(raw,'text/html');doc.querySelectorAll('script,style,.mw-editsection,.reference,.noprint,.ws-noexport,.mw-references-wrap,ol.references').forEach(n=>n.remove());
+  const paragraphs=[...doc.querySelectorAll('p')].map(p=>p.textContent.trim()).filter(Boolean);if(!paragraphs.length)throw Error('Нет текста главы');return paragraphs.join('\n\n')
+ }
+ function languageReader(body,i,x,external={}){
+  const bar=$('div',null,'excerpt-languages'),panel=$('div',null,'excerpt-language-panel');bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:0 0 15px;padding-bottom:10px;border-bottom:1px solid var(--line)';bar.setAttribute('role','group');bar.setAttribute('aria-label','Язык отрывка');panel.setAttribute('aria-live','polite');body.append(bar,panel);
+  const versions={},s=sourceList[i],ru=ruWiki[i],bib=russianEditions[i],orig=originals[i],ref=x.ref||'';
+  if(x.text&&x.lang==='англ.')versions.en={text:x.text,note:x.edition,lang:'en',url:s.url};
+  if(x.text&&x.lang==='фр.')versions.original={text:x.text,note:x.edition,lang:'fr',url:s.url};
+  if(englishOriginal.has(i)&&versions.en)versions.original={...versions.en,note:'Английский оригинал. '+(x.edition||'')};
+  if(x.originalText)versions.original={text:x.originalText,note:x.originalEdition,lang:x.originalLang||orig?.[0]||'und',url:x.originalUrl||orig?.[2]};
+  if(!versions.original&&orig)versions.original={note:orig[1],url:orig[2],lang:orig[0]};
+  if(i===1&&versions.original&&!versions.original.text)versions.original.url=ref.includes('IV')?'https://la.wikisource.org/wiki/De_civitate_Dei/Liber_IV':'https://la.wikisource.org/wiki/De_civitate_Dei/Liber_XIX';
+  if(i===2&&ref.includes('96'))versions.original={note:'Латинский текст, Corpus Thomisticum',url:'https://www.corpusthomisticum.org/sth2093.html',lang:'la'};
+  if(i===0&&versions.original&&!versions.original.text&&ref.includes('Книга I,'))versions.original.url=ws('el','Πολιτικά/Α');
+  if(x.englishText)versions.en={text:x.englishText,note:x.englishEdition,lang:'en',url:x.englishUrl};
+  if(x.russianText)versions.ru={text:x.russianText,note:x.russianEdition||'Учебный перевод',lang:'ru',url:ru?ws('ru',ru[0]):undefined};
+  if(!versions.ru&&ru)versions.ru={note:ru[1],url:ws('ru',ru[0]),lang:'ru'};
+  if(i===1){const book=ref.includes('IV')?4:19;const m=ref.match(/глава\s+(\d+)/);const page=ru[0]+'/'+book;versions.ru={...versions.ru,url:ws('ru',page)};if(m&&!versions.ru.text){const n=roman(Number(m[1]));versions.ru.load=()=>wikiSection('ru',page,new RegExp('^Глава\\s+'+n+'[.\\s]*$','i'));}}
+  if(i===6){const m=ref.match(/Книга\s+(\d+),\s*глава\s+(\d+)/);if(m){const book=Number(m[1]),chapter=Number(m[2]),n=roman(chapter);versions.ru={note:ru[1],url:ws('ru',ru[0]),lang:'ru',fallback:versions.ru?.text,fallbackNote:versions.ru?.note,load:()=>wikiSection('ru',ru[0],new RegExp('^ГЛАВА\\s+'+n+'[.\\s]*$','i'),book-1)};versions.en={note:'Английский перевод Г. Д. Г. Коула, 1913 — внешнее издание',url:ws('en','The Social Contract (tr. Cole)/Book '+book),lang:'en'};}}
+  if(external.url){const k=external.lang==='англ.'?'en':'original';versions[k]={...versions[k],url:external.url,note:versions[k]?.note||'Внешнее издание ('+external.lang+')'};if(englishOriginal.has(i)&&k==='en')versions.original=versions.en;}
+  if(external.ruUrl&&!versions.ru)versions.ru={url:external.ruUrl,note:'Внешнее русское издание; права на перепубликацию не подтверждены',lang:'ru'};
+  if(!versions.ru&&bib?.[1])versions.ru={url:bib[1],note:'Русское издание: '+bib[0]+'; права на перепубликацию не подтверждены',lang:'ru'};
+  let active=read('excerptLanguage','ru');if(!['original','en','ru'].includes(active))active='ru';let revision=0;
+  const buttons={};
+  async function show(k){active=k;save('excerptLanguage',k);const ticket=++revision;Object.entries(buttons).forEach(([key,b])=>{b.setAttribute('aria-pressed',String(key===k));b.style.background=key===k?'var(--green)':'transparent';b.style.color=key===k?'white':'var(--green)'});const v=versions[k];panel.replaceChildren();if(!v){panel.append($('p','Эта языковая версия пока не подготовлена.','muted'));return}if(v.note)panel.append($('p',v.note,'edition-note'));if(v.text){panel.append(textBlock(v.text,v.lang||'und'));addSource(panel,v.url,'Источник / полное издание');return}if(v.load){const pending=$('p','Загрузка соответствующей главы из Викитеки…','muted');panel.append(pending);try{const text=await v.load();if(ticket!==revision)return;v.text=text;pending.replaceWith(textBlock(text,v.lang||'und'));addSource(panel,v.url,'Источник / полное издание');return}catch(e){if(ticket!==revision)return;pending.remove();if(v.fallback){panel.replaceChildren($('p',v.fallbackNote||'Учебный перевод','edition-note'),textBlock(v.fallback,'ru'));addSource(panel,v.url,'Историческое издание в Викитеке');return}}}panel.append($('p','Полный текст этого места пока не встроен. Откройте издание и найдите указанный отрывок: '+ref+'.','muted'));addSource(panel,v.url,'Открыть издание') }
+  for(const [k,label] of [['original','Оригинал'],['en','English'],['ru','Русский']]){const b=$('button',label);b.type='button';b.style.cssText='padding:5px 13px;font-size:13px;border:1px solid var(--green);border-radius:5px';b.onclick=()=>show(k);buttons[k]=b;bar.append(b)}show(active);
+ }
+
  const sections={
   0:["Самодостаточность полиса","Человек как политическое существо","Речь, справедливость и политическая общность","Критерий правильного устройства"],
   1:["Царство и разбойничье сообщество"],
@@ -27,7 +84,7 @@ function renderSourceReader(root,quiz,read,save){
   13:[["Практическое согласие и философское обоснование прав","Эссе 1947 г. целиком","https://www.unesco.org/en/articles/human-rights-and-natural-law-0","англ.","https://www.unesco.org/ru/articles/prava-cheloveka-i-estestvennoe-pravo-0?hub=1063","рус."]]
  };
  const analysisQuestions={14:"Реконструируйте ответ Сократа Фрасимаху. Почему знание блага могло бы обосновать власть, и что ограничивает этот аргумент?",15:"Почему политическое знание выше общего закона в идеальном случае? Почему закон необходим при отсутствии истинного политика?",16:"Как сочетаются служение правителей закону и цель нравственного воспитания? Сопоставьте убеждение и принуждение.",0:"Как из природной социальности человека Аристотель выводит первенство полиса? Реконструируйте аргумент и укажите возможное возражение.",1:"Достаточна ли справедливость для различения государства и разбойничьей организации? Какую роль играет земной мир?",2:"Различите три вида несправедливого закона. Почему Фома допускает исполнение некоторых несправедливых установлений?",3:"Реконструируйте переход от естественного состояния к авторизации суверена. Какую роль играют равенство и недоверие?",4:"Как Локк переходит от согласия индивидов к праву большинства? В каком смысле законодательная власть остаётся доверенной?",5:"Почему Юм считает молчаливое согласие недостаточным? Различите добровольность и полезность политического порядка.",6:"Как Руссо пытается совместить подчинение закону со свободой? Почему общая воля не совпадает с волей всех?",7:"Чем социологическое понятие легитимного господства отличается от морального оправдания власти?",8:"Какие права обеспечивают содержательное политическое участие, помимо права голосовать?",9:"Как Маритен различает политическое общество и государство? Почему это ограничивает суверенитет?",10:"Почему принуждение может быть совместимо с всеобщим законом свободы у Канта?",11:"Почему юридическое равенство, согласно Марксу, не исчерпывает человеческую эмансипацию?",12:"Как Арендт различает власть и насилие? Возможна ли власть без принуждения?",13:"Как возможно согласие о правах при несовместимых метафизических убеждениях?"};
- root.replaceChildren($('h2','Хрестоматия'),$('p','Выберите автора. Разверните нужный отрывок; обязательное и дополнительное чтение разделены. Полные главы доступны на языке указанного издания, краткие русские учебные переводы выделены отдельно. Для защищённых или ещё не загруженных изданий указаны точные места и ссылки.','muted'));
+ root.replaceChildren($('h2','Хрестоматия'),$('p','Выберите автора. Разверните нужный отрывок; обязательное и дополнительное чтение разделены. Над отрывком можно выбрать оригинал, английский или русский перевод. Для защищённых и ещё не встроенных версий указаны точные места и внешние издания.','muted'));
  const layout=$('div',null,'reader-layout'),top=$('div',null,'author-top'),menu=$('nav',null,'author-menu'),profile=$('section',null,'author-profile'),pane=$('div',null,'author-pane');menu.setAttribute('aria-label','Выбор автора');profile.setAttribute('aria-label','Информация об авторе');profile.setAttribute('aria-live','polite');menu.append($('div','Авторы','eyebrow'));top.append(menu,profile);layout.append(top,pane);root.append(layout);
  let chosen=Number(read('readingAuthor',0));if(!Number.isInteger(chosen)||chosen<0||chosen>=authorGroups.length)chosen=0;
  const buttons=authorGroups.map(([name,ix],j)=>{let b=$('button',name,'author-choice');b.type='button';b.onclick=()=>{choose(j);if(layout.getBoundingClientRect().top<0)layout.scrollIntoView({block:'start'});};menu.append(b);return b});menu.insertBefore(buttons[buttons.length-1],buttons[0]);
@@ -39,9 +96,9 @@ function renderSourceReader(root,quiz,read,save){
  const temp=$('div');temp.innerHTML=s.text;let seen=new Set([...links.querySelectorAll('a')].map(a=>a.getAttribute('href')));temp.querySelectorAll('a').forEach(l=>{let href=l.getAttribute('href');if(!href||seen.has(href)||href.startsWith('library/'))return;seen.add(href);let lang=href.includes('johnhboyer')?'др.-греч., англ.':href.includes('korpora.org')?'нем.':href.includes('newadvent')||href.includes('mit.edu')||href.includes('gutenberg')||href.includes('stanford.edu')?'англ.':href===ru?.[1]?'рус.':'';links.append(link(href,withLanguage(l.textContent,lang)))});
  a.append(links);if(ru)a.append($('p',ru[0],'edition-note'));
  let full=typeof expandedReadings!=='undefined'?(expandedReadings[i]||[]):[];
- if(full.length){for(const lev of ['Обязательное','Дополнительное']){let items=full.filter(x=>x.level===lev);if(!items.length)continue;a.append($('h5',lev+' чтение','reading-section-title'));items.forEach(x=>a.append(collapse(x.title,x.ref+' · полный отрывок ('+(x.russianText?'рус., ':'')+x.lang+')',body=>{const buildText=(text,lang)=>{let t=$('div',null,'primary-text');t.lang=lang;text.split(/\n\s*\n/).forEach(p=>{if(p.trim())t.append($('p',p.replace(/\s*\n\s*/g,' ').trim()))});return t};if(x.russianText){body.append($('p',x.russianEdition,'muted'),buildText(x.russianText,'ru'));body.append(collapse('Текст издания ('+x.lang+')',x.edition,b=>b.append(buildText(x.text,x.lang==='фр.'?'fr':'en'))))}else{body.append($('p',x.edition,'muted'),buildText(x.text,x.lang==='фр.'?'fr':'en'));if(ru?.[1]){let p=$('p');p.append(link(ru[1],'Русский перевод / издание (рус.)'));body.append(p)}}})))}}
- if(externalReadings[i]){a.append($('h5','Чтение по внешнему изданию','reading-section-title'));externalReadings[i].forEach(([title,ref,url,lang,ruUrl,ruLang])=>a.append(collapse(title,ref+' · внешний источник ('+lang+')',body=>{body.append($('p','Полный текст этого места пока не встроен. Прочитайте указанный раздел в издании по ссылке.','muted'),link(url,i===9?'Библиографическая запись ('+lang+')':'Открыть текст ('+lang+')'));if(ruUrl){let p=$('p');p.append(link(ruUrl,'Русское издание ('+ruLang+')'));body.append(p)}})))}
- if(f.paras?.length){a.append($('h5','Краткие фрагменты на русском','reading-section-title'));f.paras.forEach((p,k)=>a.append(collapse(sections[i]?.[k]||('Фрагмент '+(k+1)), 'Учебный перевод / цитата (рус.)',body=>{body.append($('p',f.ref+' · '+(f.note||''),'muted'),$('blockquote',p,'ru-quote'))})))}
+ if(full.length){for(const lev of ['Обязательное','Дополнительное']){let items=full.filter(x=>x.level===lev);if(!items.length)continue;a.append($('h5',lev+' чтение','reading-section-title'));items.forEach(x=>a.append(collapse(x.title,x.ref+' · отрывок',body=>languageReader(body,i,x))))}}
+ if(externalReadings[i]){a.append($('h5','Чтение по внешнему изданию','reading-section-title'));externalReadings[i].forEach(([title,ref,url,lang,ruUrl,ruLang])=>a.append(collapse(title,ref+' · внешний источник',body=>languageReader(body,i,{ref},{url,lang,ruUrl,ruLang}))))}
+ if(f.paras?.length){a.append($('h5','Краткие фрагменты','reading-section-title'));f.paras.forEach((p,k)=>a.append(collapse(sections[i]?.[k]||('Фрагмент '+(k+1)), 'Учебный перевод / цитата',body=>languageReader(body,i,{ref:f.ref,russianText:p,russianEdition:f.note||'Учебный перевод / цитата'}))))}
  if(f.summary)a.append(collapse('Ориентиры к чтению','Редакторская аннотация (не авторский текст)',body=>body.append($('p',f.summary))));
  let td=$('details',null,'reading-card assessment'),ts=$('summary','Тест по произведению');td.append(ts);quiz(td,'source'+i,'Проверка понимания',s.q);a.append(td);
  a.append(collapse('Реконструкция аргументации','Письменное аналитическое задание',body=>{body.append($('p',analysisQuestions[i]));let ta=$('textarea');ta.placeholder='Ваш ответ';ta.setAttribute('aria-label','Аналитическое задание: '+s.title);ta.value=read('sourceEssay:'+i,'');ta.oninput=()=>save('sourceEssay:'+i,ta.value);body.append(ta)}));pane.append(a)
